@@ -1,192 +1,243 @@
-# 📝 TaskManager
+# 📝 TaskManager — Spring Boot REST API
 
-TaskManager est une API REST construite avec **Spring Boot**, conçue pour gérer des tâches de manière simple et efficace.  
-Le projet sert également de support pour réviser plusieurs concepts clés :
+TaskManager is a modern REST API built with **Spring Boot**, designed to manage tasks with a clean, secure, and well‑tested architecture.  
+This project also serves as a learning platform to review and practice:
 
-- API REST propre et structurée
-- Design Pattern **Builder**
-- Sécurité avec **Spring Security + JWT**
-- Observabilité (Actuator, logs, métriques)
-- Tests unitaires et d’intégration
-
----
-
-## 🚀 Fonctionnalités
-
-- CRUD complet sur les tâches :
-    - `GET /tasks`
-    - `GET /tasks/{id}`
-    - `POST /tasks`
-    - `PUT /tasks/{id}`
-    - `DELETE /tasks/{id}`
-- Validation des données (`@Valid`)
-- Gestion centralisée des erreurs (`@ControllerAdvice`)
-- Logs structurés
-- Sécurité JWT (en cours / à venir)
-- Observabilité via Spring Boot Actuator
+- Professional REST API design  
+- Security with **Spring Security + JWT (access + refresh tokens)**  
+- Observability (Actuator, logs, metrics, tracing)  
+- Unit tests, MockMvc tests, and security tests  
+- Builder design pattern  
+- Clean code & Spring best practices  
 
 ---
 
-## 🧱 Architecture du projet
+# 🚀 Main Features
+
+### ✔ Full Task Management (CRUD)
+- `GET /tasks`  
+- `GET /tasks/{id}`  
+- `POST /tasks`  
+- `PUT /tasks/{id}`  
+- `DELETE /tasks/{id}`  
+
+### ✔ Complete JWT Authentication
+- `POST /auth/login` → generates access + refresh token  
+- `POST /auth/refresh` → generates a new access token  
+- `GET /auth/me` → returns the authenticated user  
+
+### ✔ Security
+- Custom JWT filter (`JwtAuthenticationFilter`)  
+- `UserDetailsService` backed by `UserRepository`  
+- Stateless API (no sessions)  
+- BCrypt password hashing  
+
+### ✔ Observability
+- Spring Boot Actuator  
+- Custom metrics (Micrometer)  
+- OpenTelemetry tracing (spans in service layer)  
+- Structured logs  
+
+### ✔ Testing
+- Unit tests (services, business rules)  
+- MockMvc tests (controllers)  
+- Security tests (403, 401, valid/invalid token)  
+- Mapping tests (ArgumentCaptor)  
+
+---
+
+# 🧱 Project Architecture
 
 ```
 src/main/java
-├── controller        → Endpoints REST
-├── service           → Logique métier
-├── repository        → Accès aux données (JPA)
-├── domain/model      → Entités + Builder
-├── dto               → Objets d’échange API
-├── config            → Sécurité, Actuator, etc.
-└── exception         → Exceptions custom + handler global
+├── controller          → REST endpoints (TaskController, AuthController)
+├── service             → Business logic (TaskService, JwtService)
+├── security            → JWT Filter, SecurityConfig, UserDetailsService
+├── repository          → Data access (JPA)
+├── domain/model        → Entities (Task, User) + Builder
+├── dto                 → API request/response objects
+├── mapper              → Entity ↔ DTO mapping
+└── exception           → Custom exceptions + global handler
 ```
+
 ---
 
-## 🏛️ Diagramme d’architecture
+# 🏛️ Architecture Diagram (Simplified)
 
 ```mermaid
 flowchart TD
 
-    Client[Client REST<br/>Postman / Frontend] --> Controller[TaskController]
+    Client[REST Client<br/>Postman / Frontend] --> AuthController
+    Client --> TaskController
 
-    Controller --> Service[TaskService]
-
-    Service --> Repository[TaskRepository]
-
-    Repository --> DB[(H2 Database)]
-
-    Service --> Mapper[TaskMapper]
-
-    subgraph Domain
-        Task[Task Entity]
-    end
-
-    Mapper --> Task
-    Service --> Exceptions[Custom Exceptions<br/>TaskNotFoundException]
-    Controller --> ExceptionHandler[GlobalExceptionHandler]
-
-    subgraph Observability
-        Actuator[Spring Boot Actuator]
-        Logs[Structured Logs + MDC]
-    end
-
-    Controller --> Actuator
-    Service --> Logs
-```
-
-## 📐 Diagramme UML complet
-```mermaid
-classDiagram
-
-    class Task {
-        +Long id
-        +String title
-        +String description
-        +boolean completed
-        +Builder builder()
-    }
-
-    class TaskRequestDto {
-        +String title
-        +String description
-        +boolean completed
-    }
-
-    class TaskResponseDto {
-        +Long id
-        +String title
-        +String description
-        +boolean completed
-    }
-
-    class TaskMapper {
-        +Task toEntity(TaskRequestDto dto)
-        +TaskResponseDto toDto(Task task)
-    }
-
-    class TaskRepository {
-        <<interface>>
-        +findAll()
-        +findById(Long id)
-        +save(Task task)
-        +deleteById(Long id)
-    }
-
-    class TaskService {
-        +List<TaskResponseDto> getAllTasks()
-        +TaskResponseDto getTaskById(Long id)
-        +TaskResponseDto createTask(TaskRequestDto dto)
-        +TaskResponseDto updateTask(Long id, TaskRequestDto dto)
-        +void deleteTask(Long id)
-    }
-
-    class TaskController {
-        +GET /tasks
-        +GET /tasks/{id}
-        +POST /tasks
-        +PUT /tasks/{id}
-        +DELETE /tasks/{id}
-    }
-
-    class TaskNotFoundException {
-        +TaskNotFoundException(String message)
-    }
-
-    class GlobalExceptionHandler {
-        +handleTaskNotFound(TaskNotFoundException)
-        +handleValidationErrors(MethodArgumentNotValidException)
-    }
+    AuthController --> AuthService[AuthenticationManager + JwtService]
+    AuthService --> UserRepository
 
     TaskController --> TaskService
     TaskService --> TaskRepository
     TaskService --> TaskMapper
-    TaskMapper --> Task
-    TaskService --> TaskNotFoundException
-    TaskController --> GlobalExceptionHandler
+
+    subgraph Security
+        JwtFilter[JwtAuthenticationFilter]
+        SecurityConfig
+        UserDetailsService
+    end
+
+    Client --> JwtFilter
+    JwtFilter --> JwtService
+
+    subgraph Observability
+        Actuator
+        Metrics[Micrometer Metrics]
+        Tracing[OpenTelemetry Spans]
+    end
+
+    TaskService --> Metrics
+    TaskService --> Tracing
 ```
-___
 
-## 🗄️ Base de données
-Le projet utilise H2 en mémoire pour le développement.
+---
 
-Console H2 disponible à :
+# 🔐 Security & JWT
 
-```Code
+### 🔸 Login (`POST /auth/login`)
+- Authenticates username/password via `AuthenticationManager`
+- Returns:
+  - `accessToken` (15 minutes)
+  - `refreshToken` (7 days)
+
+### 🔸 Refresh (`POST /auth/refresh`)
+- Validates the refresh token
+- Returns a new access token
+
+### 🔸 Me (`GET /auth/me`)
+- Returns the authenticated user (from SecurityContext)
+
+### 🔸 JWT Filter
+- Extracts token from `Authorization: Bearer ...`
+- Validates signature
+- Loads user via `UserDetailsService`
+- Populates the `SecurityContext`
+
+---
+
+# 🧪 Testing
+
+### ✔ Unit Tests
+- TaskServiceTest  
+- JwtServiceTest  
+- Business rules  
+- Exceptions  
+- Metrics + spans  
+
+### ✔ MockMvc Tests
+- TaskControllerTest  
+- AuthControllerTest  
+- JSON validation  
+- DTO → Service mapping  
+
+### ✔ Security Tests
+- TaskControllerSecurityTest  
+- Missing token → 403  
+- Invalid token → 403  
+- Valid token → 200  
+
+### ✔ Integration Tests (coming soon)
+- Testcontainers  
+- PostgreSQL  
+
+---
+
+# 📊 Observability
+
+### ✔ Actuator Endpoints
+- `/actuator/health`  
+- `/actuator/info`  
+- `/actuator/metrics`  
+- `/actuator/loggers`  
+
+### ✔ Micrometer Metrics
+- Counter: `task.created.count`
+
+### ✔ OpenTelemetry
+- Spans inside TaskService  
+- Distributed tracing (if OTEL agent enabled)
+
+---
+
+# 🗄️ Database
+
+The project uses **H2 in-memory** for development.
+
+H2 console:
+
+```
 /h2-console
 ```
 
-___
+---
 
-## 🔐 Sécurité (à venir)
-- Authentification via JWT
-- Endpoint  ```/auth/login ```
-- Filtre JWT pour valider les requêtes
-- Rôles et autorisations
+# ▶️ Running the Project
 
-___
-
-## 📊 Observabilité
-Grâce à Spring Boot Actuator, plusieurs endpoints sont disponibles :
-
-- /actuator/health
-- /actuator/info
-- /actuator/metrics
-- /actuator/loggers
-
-___
-
-## 🧪 Tests
-- JUnit 5
-- Mockito
-- Tests d’intégration avec Spring Boot Test
-- Tests de sécurité (401, 403, accès autorisé)
-- Testcontainers (à venir)
-
-___
-
-▶️ Lancer le projet
+### Using Maven
 
 ```bash
 mvn spring-boot:run
 ```
-Ou via IntelliJ :
-TaskManagerApplication → Run
+
+### Using IntelliJ
+Run `TaskManagerApplication`.
+
+---
+
+# 📦 Running Tests
+
+### Run all tests
+
+```bash
+mvn test
+```
+
+### Run only unit tests
+
+```bash
+mvn -Dtest=*ServiceTest test
+```
+
+### Run only MockMvc tests
+
+```bash
+mvn -Dtest=*ControllerTest test
+```
+
+---
+
+# 🧰 Technologies Used
+
+- Java 21  
+- Spring Boot 3  
+- Spring Security  
+- JWT (JJWT 0.12.x)  
+- H2 Database  
+- JPA / Hibernate  
+- Micrometer  
+- OpenTelemetry  
+- JUnit 5  
+- Mockito  
+- MockMvc  
+
+---
+
+# 📚 Coming Next
+
+- Testcontainers (PostgreSQL)  
+- GitHub Actions CI  
+- OpenAPI / Swagger documentation  
+- Pagination & sorting  
+
+---
+
+# 🎉 Conclusion
+
+TaskManager is a complete, modern, secure, and well‑tested API built with Spring Boot.  
+It serves both as a functional project **and** as an advanced learning resource.
