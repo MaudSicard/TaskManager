@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+
+    <!--
+        Load Spring Boot's default logging settings.
+        This gives you sensible defaults (colors, formatting, etc.)
+    -->
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+    <!--
+        Console appender: logs appear in the terminal.
+        You can add a FileAppender later if you want logs in a file.
+    -->
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <!--
+                Log pattern:
+                %d  = timestamp
+                %-5level = log level padded to 5 chars
+                [%X{correlationId}] = value from MDC (added by your filter)
+                %logger = class that produced the log
+                %msg = log message
+            -->
+            <pattern>
+                %d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{correlationId}] %logger - %msg%n
+            </pattern>
+        </encoder>
+    </appender>
+
+    <!--
+        Set log levels for specific packages.
+        This helps reduce noise from frameworks.
+    -->
+    <logger name="org.springframework" level="INFO"/>
+    <logger name="org.hibernate" level="WARN"/>
+    <logger name="org.example.taskmanager" level="DEBUG"/>
+
+    <!--
+        Root logger: applies to everything not explicitly configured above.
+        Sends logs to the CONSOLE appender.
+    -->
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+
+</configuration>

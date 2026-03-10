@@ -1,0 +1,28 @@
+### Create
+POST http://localhost:8080/tasks
+Content-Type: application/json
+
+{
+  "title": "Test",
+  "description": "Description",
+  "completed": false
+}
+
+### Get all
+GET http://localhost:8080/tasks
+
+### Get one
+GET http://localhost:8080/tasks/1
+
+### Update
+PUT http://localhost:8080/tasks/1
+Content-Type: application/json
+
+{
+  "title": "Updated",
+  "description": "Updated description",
+  "completed": true
+}
+
+### Delete
+DELETE http://localhost:8080/tasks/1
