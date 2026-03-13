@@ -21,6 +21,32 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 import java.time.LocalDateTime;
 
+/**
+ * Global exception handler for the entire application.
+ * This class is annotated with @RestControllerAdvice, which allows it to intercept
+ * and process exceptions thrown anywhere in the controller layer or service layer.
+ * Instead of letting Spring return default HTML error pages or leaking stack traces,
+ * this handler converts all errors into a consistent JSON structure (ApiError).
+ * How it works:
+ *  - When a controller or service throws an exception, Spring checks if a matching
+ *    @ExceptionHandler exists in this class.
+ *  - If found, the exception is transformed into a ResponseEntity<ApiError> with:
+ *      • a human‑readable message
+ *      • an HTTP status code
+ *      • the request path that triggered the error
+ *      • a timestamp for debugging and tracing
+ *  - If no specific handler matches, the fallback handler catches the exception
+ *    and returns a generic 500 Internal Server Error.
+ * Why this is useful:
+ *  - Ensures consistent error responses across the entire API
+ *  - Centralizes error handling logic instead of duplicating it in controllers
+ *  - Improves debugging thanks to structured error payloads
+ *  - Prevents sensitive internal details from being exposed to clients
+ *  - Integrates naturally with logs, monitoring tools, and observability pipelines
+
+ * This class is therefore a key part of the API's robustness, ensuring that all
+ * unexpected or domain‑specific errors are handled gracefully and predictably.
+ */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -33,7 +59,6 @@ public class GlobalExceptionHandler {
     /**
      * Handles TaskNotFoundException, a domain-specific exception thrown
      * when a task with the given ID does not exist.
-     *
      * The response includes:
      * - message: the exception message
      * - status: HTTP 404
@@ -54,7 +79,6 @@ public class GlobalExceptionHandler {
     /**
      * Handles TaskAlreadyCompletedException, thrown when attempting to
      * complete a task that is already marked as completed.
-     *
      * Including the path and timestamp helps identify:
      * - which endpoint was called incorrectly
      * - when the invalid action occurred
@@ -73,7 +97,6 @@ public class GlobalExceptionHandler {
     /**
      * Handles InvalidDeadlineException, thrown when a task deadline
      * violates business rules (e.g., deadline in the past).
-     *
      * The path and timestamp make it easier to correlate the error
      * with server logs and client requests.
      */
@@ -96,7 +119,6 @@ public class GlobalExceptionHandler {
      * Handles validation errors triggered by @Valid on DTOs.
      * Spring throws MethodArgumentNotValidException when request body
      * validation fails before entering the controller method.
-     *
      * The path indicates which endpoint received invalid data.
      * The timestamp helps track when the invalid request was made.
      */
@@ -120,7 +142,6 @@ public class GlobalExceptionHandler {
     /**
      * Handles malformed JSON or unreadable request bodies.
      * Example: invalid JSON syntax, wrong data types, etc.
-     *
      * The path helps identify which endpoint received the malformed JSON.
      * The timestamp helps correlate with client logs or monitoring tools.
      */
@@ -138,7 +159,6 @@ public class GlobalExceptionHandler {
     /**
      * Handles type mismatch errors in request parameters.
      * Example: invalid UUID format in a path variable.
-     *
      * The path shows which endpoint was called with invalid parameters.
      * The timestamp helps track when the invalid request occurred.
      */
@@ -161,7 +181,6 @@ public class GlobalExceptionHandler {
     /**
      * Handles database integrity violations.
      * Example: constraint violations, duplicate keys, etc.
-     *
      * The path identifies the endpoint that triggered the DB error.
      * The timestamp helps correlate with database logs.
      */
@@ -183,7 +202,6 @@ public class GlobalExceptionHandler {
     /**
      * Handles authentication failures caused by invalid credentials.
      * Example: wrong password or unknown username.
-     *
      * Returning a 401 helps the client understand that authentication
      * must be retried with correct credentials.
      */
@@ -216,7 +234,6 @@ public class GlobalExceptionHandler {
     /**
      * Handles expired JWT tokens.
      * This occurs when the token's expiration date is in the past.
-     *
      * Returning a 401 indicates that the client must re-authenticate
      * and obtain a new token.
      */
@@ -236,7 +253,6 @@ public class GlobalExceptionHandler {
      * - malformed token
      * - invalid signature
      * - unsupported token format
-     *
      * These errors indicate that the token cannot be trusted.
      */
     @ExceptionHandler(JwtException.class)
@@ -253,7 +269,6 @@ public class GlobalExceptionHandler {
     /**
      * Handles authorization errors where the user is authenticated
      * but does not have the required permissions.
-     *
      * Example: a USER attempts to access an ADMIN-only endpoint.
      */
     @ExceptionHandler(AccessDeniedException.class)
@@ -290,7 +305,6 @@ public class GlobalExceptionHandler {
      * Fallback handler for any unhandled exception.
      * This prevents Spring from returning an HTML error page or exposing
      * internal stack traces to the client.
-     *
      * The path and timestamp are especially useful here because unexpected
      * errors are the hardest to diagnose.
      */
@@ -316,17 +330,7 @@ public class GlobalExceptionHandler {
      * This method removes the "uri=" prefix to keep only the path.
      */
     private String extractPath(WebRequest request) {
+
         return request.getDescription(false).replace("uri=", "");
     }
-
-    @RestControllerAdvice
-    public class DebugExceptionHandler {
-
-        @ExceptionHandler(Exception.class)
-        public ResponseEntity<String> handle(Exception ex) {
-            ex.printStackTrace(); // affiche l’erreur complète dans la console
-            return ResponseEntity.status(500).body("ERROR: " + ex.getMessage());
-        }
-    }
-
 }

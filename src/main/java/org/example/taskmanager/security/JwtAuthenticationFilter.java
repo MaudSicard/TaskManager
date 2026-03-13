@@ -4,11 +4,11 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.example.taskmanager.domain.model.User;
-import org.example.taskmanager.repository.UserRepository;
 import org.example.taskmanager.service.JwtService;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -16,79 +16,109 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 
 /**
- * JWT AUTHENTICATION FILTER
- * -------------------------
- * This filter intercepts every HTTP request and:
+ * JWT AUTHENTICATION FILTER (BEST PRACTICE VERSION)
+ * -------------------------------------------------
+ * This filter runs once per request and performs JWT-based authentication.
  *
- * 1. Extracts the JWT from the Authorization header.
- * 2. Validates the token using JwtService.
- * 3. Loads the corresponding user from the database.
- * 4. Creates an Authentication object and stores it in the SecurityContext.
+ * Responsibilities:
+ * 1. Extract the JWT from the Authorization header.
+ * 2. Validate the token using JwtService.
+ * 3. Load the user using UserDetailsService (Spring Security standard).
+ * 4. Build an Authentication object and store it in the SecurityContext.
  *
- * This allows Spring Security to recognize the user as authenticated
- * for the rest of the request lifecycle.
+ * Why UserDetailsService?
+ * - It is the official Spring Security abstraction for loading users.
+ * - It ensures consistent authentication behavior across the framework.
+ * - It supports password encoders, authorities, and account status checks.
  */
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
-    private final UserRepository userRepository;
+    private final UserDetailsService userDetailsService;
 
-    public JwtAuthenticationFilter(JwtService jwtService, UserRepository userRepository) {
+    public JwtAuthenticationFilter(JwtService jwtService,
+                                   UserDetailsService userDetailsService) {
         this.jwtService = jwtService;
-        this.userRepository = userRepository;
+        this.userDetailsService = userDetailsService;
     }
 
     @Override
     protected void doFilterInternal(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            FilterChain filterChain
+            HttpServletRequest request,      // Incoming HTTP request
+            HttpServletResponse response,    // HTTP response returned to the client
+            FilterChain filterChain          // Allows continuation of the filter chain
     ) throws ServletException, IOException {
 
         try {
-            // 1. Extract Authorization header
+            // ---------------------------------------------------------------------
+            // 1. Extract the Authorization header
+            // ---------------------------------------------------------------------
             String authHeader = request.getHeader("Authorization");
 
+            // If no Bearer token is present, skip authentication
             if (authHeader == null || !authHeader.startsWith("Bearer ")) {
                 filterChain.doFilter(request, response);
                 return;
             }
 
-            // 2. Extract token
+            // ---------------------------------------------------------------------
+            // 2. Extract the JWT token
+            // ---------------------------------------------------------------------
             String token = authHeader.substring(7);
 
-            // 3. Extract username
+            // ---------------------------------------------------------------------
+            // 3. Extract the username (subject) from the token
+            // ---------------------------------------------------------------------
             String username = jwtService.extractUsername(token);
 
-            // 4. If user not already authenticated
+            // ---------------------------------------------------------------------
+            // 4. Authenticate only if user is not already authenticated
+            // ---------------------------------------------------------------------
             if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
 
-                User user = userRepository.findByUsername(username).orElse(null);
+                // -----------------------------------------------------------------
+                // 5. Load user details using Spring Security's UserDetailsService
+                // -----------------------------------------------------------------
+                // This ensures:
+                // - roles/authorities are loaded correctly
+                // - account status (enabled/locked) is respected
+                UserDetails userDetails = userDetailsService.loadUserByUsername(username);
 
-                if (user != null && jwtService.isTokenValid(token, user)) {
+                // -----------------------------------------------------------------
+                // 6. Validate the token against the loaded user
+                // -----------------------------------------------------------------
+                if (jwtService.isTokenValid(token, userDetails)) {
 
+                    // -------------------------------------------------------------
+                    // 7. Create an Authentication object
+                    // -------------------------------------------------------------
                     UsernamePasswordAuthenticationToken authToken =
                             new UsernamePasswordAuthenticationToken(
-                                    user,
+                                    userDetails,
                                     null,
-                                    user.getAuthorities()
+                                    userDetails.getAuthorities()
                             );
 
+                    // Attach request metadata (IP, session ID, etc.)
                     authToken.setDetails(
                             new WebAuthenticationDetailsSource().buildDetails(request)
                     );
 
+                    // -------------------------------------------------------------
+                    // 8. Store the Authentication in the SecurityContext
+                    // -------------------------------------------------------------
                     SecurityContextHolder.getContext().setAuthentication(authToken);
                 }
             }
 
+            // ---------------------------------------------------------------------
+            // 9. Continue the filter chain
+            // ---------------------------------------------------------------------
             filterChain.doFilter(request, response);
 
         } catch (Exception ex) {
-            // IMPORTANT :
-            // We do NOT handle the exception here.
-            // We simply rethrow it so that GlobalExceptionHandler can process it.
+            // Let the GlobalExceptionHandler handle all errors
             throw ex;
         }
     }

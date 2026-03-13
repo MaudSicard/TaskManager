@@ -5,6 +5,7 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.example.taskmanager.domain.model.User;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
@@ -42,7 +43,10 @@ public class JwtService {
             @Value("${jwt.secret}") String secret,
             @Value("${jwt.expiration}") long expiration
     ) {
-        this.signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        // The secret is expected to be Base64-encoded in application.properties
+        byte[] decodedKey = io.jsonwebtoken.io.Decoders.BASE64.decode(secret);
+        this.signingKey = Keys.hmacShaKeyFor(decodedKey);
+
         this.expiration = expiration;
     }
 
@@ -108,8 +112,8 @@ public class JwtService {
      * - The username inside matches the expected user
      * - The token is not expired
      */
-    public boolean isTokenValid(String token, User user) {
-        return user.getUsername().equals(extractUsername(token))
+    public boolean isTokenValid(String token,  UserDetails userDetails) {
+        return userDetails.getUsername().equals(extractUsername(token))
                 && !isTokenExpired(token);
     }
 
