@@ -45,7 +45,7 @@ public class TaskMapper {
 
     /**
      * Update a task using a dto.
-     * Id is not updated.
+     * Id is never updated.
      *
      * @param task Task entity
      * @param request Task update request dto

@@ -1,7 +1,6 @@
 package org.example.taskmanager.controller;
 
 import org.example.taskmanager.domain.model.User;
-import org.example.taskmanager.repository.UserRepository;
 import org.example.taskmanager.security.SecurityConfig;
 import org.example.taskmanager.service.JwtService;
 import org.example.taskmanager.service.TaskService;
@@ -10,138 +9,84 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
-import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * SECURITY TESTS FOR TASK CONTROLLER
- * ----------------------------------
- * This test class verifies how Spring Security protects the /tasks endpoint.
- *
- * Key points:
- * - @WebMvcTest loads ONLY the web layer (controllers + filters).
- * - It does NOT load repositories, services, or full application context.
- * - Because JwtAuthenticationFilter depends on JwtService and UserRepository,
- *   we must mock these beans so the filter can be instantiated.
- *
- * The goal is to simulate:
- *  - No token  → request must be rejected
- *  - Invalid token → request must be rejected
- *  - Valid token → request must be allowed
- */
 @WebMvcTest(TaskController.class)
-@Import(SecurityConfig.class) // Import the real security configuration so the filter chain is active
+@Import(SecurityConfig.class)
 class TaskControllerSecurityTest {
 
     @Autowired
-    MockMvc mockMvc; // MockMvc simulates HTTP requests without starting a server
+    MockMvc mockMvc;
 
     @MockBean
-    TaskService service; // Mocked because TaskController depends on it
+    TaskService service;
 
     @MockBean
-    JwtService jwtService; // Mocked because JwtAuthenticationFilter depends on it
+    JwtService jwtService;
 
     @MockBean
-    UserRepository userRepository;
+    UserDetailsService userDetailsService;
     /**
-     * UserRepository MUST be mocked.
-     * JwtAuthenticationFilter calls userRepository.findByUsername(),
-     * and without this mock, Spring cannot create the filter.
+     * IMPORTANT :
+     * Since JwtAuthenticationFilter now depends on UserDetailsService,
+     * we must mock it instead of UserRepository.
      */
 
-    // IMPORTANT:
-    // ❌ DO NOT mock JwtAuthenticationFilter itself.
-    // Spring must use the REAL filter so that security is actually tested.
-
-    /**
-     * CASE 1 — No Authorization header
-     * --------------------------------
-     * When no token is provided:
-     * - JwtAuthenticationFilter does nothing (no token to validate)
-     * - User remains anonymous
-     * - SecurityConfig requires authentication for /tasks
-     * - Therefore Spring Security rejects the request
-     *
-     * Expected result: 403 Forbidden
-     * (because your SecurityConfig uses the default 403 entry point)
-     */
+    // ------------------------------
+    // CASE 1 — No token
+    // ------------------------------
     @Test
     void getTasks_shouldReturn403_whenNoToken() throws Exception {
         mockMvc.perform(get("/tasks"))
                 .andExpect(status().isForbidden());
     }
 
-    /**
-     * CASE 2 — Token provided but INVALID
-     * -----------------------------------
-     * Here we simulate:
-     * - The token contains a username ("maud")
-     * - The repository finds a matching user
-     * - BUT jwtService.isTokenValid() returns false
-     *
-     * Result:
-     * - JwtAuthenticationFilter refuses authentication
-     * - User remains anonymous
-     * - Spring Security blocks access → 403 Forbidden
-     */
+    // ------------------------------
+    // CASE 2 — Invalid token
+    // ------------------------------
     @Test
     void getTasks_shouldReturn403_whenTokenInvalid() throws Exception {
 
-        // Step 1: The filter extracts a username from the token
+        // Step 1: Filter extracts username
         when(jwtService.extractUsername(anyString())).thenReturn("maud");
 
-        // Step 2: The filter loads the user from the repository
+        // Step 2: UserDetailsService returns a user
         User user = new User("maud", "pwd", "USER");
-        when(userRepository.findByUsername("maud"))
-                .thenReturn(Optional.of(user));
+        when(userDetailsService.loadUserByUsername("maud")).thenReturn(user);
 
-        // Step 3: The token is considered invalid
-        when(jwtService.isTokenValid(anyString(), eq(user)))
-                .thenReturn(false);
+        // Step 3: Token invalid
+        when(jwtService.isTokenValid(anyString(), eq(user))).thenReturn(false);
 
         mockMvc.perform(get("/tasks")
                         .header("Authorization", "Bearer invalid"))
                 .andExpect(status().isForbidden());
     }
 
-    /**
-     * CASE 3 — Token provided and VALID
-     * ---------------------------------
-     * Here we simulate the FULL successful authentication flow:
-     *
-     * 1. JwtAuthenticationFilter extracts the username from the token.
-     * 2. UserRepository returns a valid UserDetails object.
-     * 3. jwtService.isTokenValid() returns true.
-     * 4. The filter creates an Authentication object and stores it in the SecurityContext.
-     * 5. The request is now authenticated.
-     * 6. TaskService.getAll() is called and returns an empty list.
-     *
-     * Expected result: 200 OK
-     */
+    // ------------------------------
+    // CASE 3 — Valid token
+    // ------------------------------
     @Test
     void getTasks_shouldReturn200_whenTokenValid() throws Exception {
 
-        // Step 1: Token contains a valid username
+        // Step 1: Extract username
         when(jwtService.extractUsername(anyString())).thenReturn("maud");
 
-        // Step 2: Repository returns a valid user
+        // Step 2: Load user
         User user = new User("maud", "pwd", "USER");
-        when(userRepository.findByUsername("maud"))
-                .thenReturn(Optional.of(user));
+        when(userDetailsService.loadUserByUsername("maud")).thenReturn(user);
 
-        // Step 3: Token is valid for this user
-        when(jwtService.isTokenValid(anyString(), eq(user)))
-                .thenReturn(true);
+        // Step 3: Token valid
+        when(jwtService.isTokenValid(anyString(), eq(user))).thenReturn(true);
 
-        // Step 4: Controller logic returns an empty list
+        // Step 4: Controller returns empty list
         when(service.getAll()).thenReturn(List.of());
 
         mockMvc.perform(get("/tasks")

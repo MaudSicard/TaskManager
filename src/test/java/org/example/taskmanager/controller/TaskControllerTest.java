@@ -67,12 +67,12 @@ class TaskControllerTest {
     @MockBean
     JwtService jwtService; // Mocked only if the controller uses it (safe to keep)
 
-    @MockBean
-    JwtAuthenticationFilter jwtAuthenticationFilter;
     /**
      * Mocking the filter prevents Spring from loading the real JWT filter.
      * This ensures that security does NOT interfere with controller tests.
      */
+    @MockBean
+    JwtAuthenticationFilter jwtAuthenticationFilter;
 
     /**
      * CREATE TASK — Happy Path

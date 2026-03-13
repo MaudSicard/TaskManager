@@ -14,17 +14,14 @@ import java.util.UUID;
 
 /**
  * This filter adds a "correlationId" to every incoming HTTP request.
- *
  * Why?
  * -----
  * In production, many requests happen at the same time.
  * Without a correlation ID, logs from different requests get mixed together.
- *
  * With a correlation ID:
  * - every log line contains the same unique ID
  * - you can trace a request from beginning to end
  * - debugging becomes MUCH easier
- *
  * How it works:
  * -------------
  * 1. Check if the client sent a header "X-Correlation-Id"
